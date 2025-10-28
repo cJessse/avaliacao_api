@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8">
+  <title>Baralho de Cartas</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #f5f5f5; }
+    .container { max-width: 600px; background: #fff; margin: 40px auto; padding: 24px; border-radius: 8px; box-shadow: 0 2px 8px #0001; }
+    button { margin: 4px 2px; padding: 8px 12px; cursor: pointer; border: 1px solid #ddd; background: #fff; border-radius: 4px; }
+    button:hover { background: #f0f0f0; }
+    #cards { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+    #cards img { height: 90px; }
+    #single-card { margin-top: 24px; text-align: center;}
+    #single-card img { height:120px; }
+    .all-cards-btns { max-height:220px; overflow-y:auto; margin-bottom:10px;}
+    
+    /* Modal de Logs */
+    .modal { display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.5); }
+    .modal-content { background-color: #fff; margin: 5% auto; padding: 20px; border-radius: 8px; width: 80%; max-width: 700px; max-height: 80vh; overflow-y: auto; box-shadow: 0 4px 16px rgba(0,0,0,0.2); }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 2px solid #f0f0f0; padding-bottom: 10px; }
+    .modal-header h2 { margin: 0; color: #333; }
+    .close { color: #aaa; font-size: 28px; font-weight: bold; cursor: pointer; line-height: 1; }
+    .close:hover { color: #000; }
+    .log-item { background: #f9f9f9; border: 1px solid #e0e0e0; border-radius: 6px; padding: 12px; margin-bottom: 10px; }
+    .log-item strong { color: #555; }
+    .log-item button { background: #ff4444; color: white; border: none; padding: 6px 12px; margin-top: 8px; }
+    .log-item button:hover { background: #cc0000; }
+    .btn-primary { background: #007bff; color: white; border: none; padding: 10px 16px; }
+    .btn-primary:hover { background: #0056b3; }
+    .empty-logs { text-align: center; color: #999; padding: 40px 20px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h2> Baralho de Cartas </h2>
+
+    <button onclick="createDeck()">Criar novo baralho</button>
+    <button onclick="shuffleDeck()">Embaralhar baralho</button>
+    <button onclick="drawCards(5)">Comprar 5 cartas</button>
+    <button class="btn-primary" onclick="openLogsModal()">Ver Logs de Requisições</button>
+    <div style="margin:10px 0;">
+      <strong>Baralho da vez:</strong> <span id="deck-id">Nenhum</span><br>
+      <strong>Cartas Restantes:</strong> <span id="remaining">-</span>
+    </div>
+    <div id="cards"></div>
+
+    <hr>
+    <h3>Ver todas as cartas possíveis</h3>
+    <div class="all-cards-btns" id="all-cards"></div>
+    <div id="single-card"></div>
+  </div>
+
+  <!-- Modal de Logs -->
+  <div id="logsModal" class="modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2>Logs de Requisições</h2>
+        <span class="close" onclick="closeLogsModal()">&times;</span>
+      </div>
+      <div id="logs-container">
+        <p class="empty-logs">Carregando logs...</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let currentDeckId = null;
+    const MATRICULA = '451116';
+    const API_LOG_BASE = 'https://www.piway.com.br/unoesc/api';
+    
+    const suits = [
+      { code: "S", name: "Espadas", symbol: "♠" },
+      { code: "D", name: "Ouros", symbol: "♦" },
+      { code: "H", name: "Copas", symbol: "♥" },
+      { code: "C", name: "Paus",   symbol: "♣" }
+    ];
+    const values = [
+      { code: "A", name: "Ás" },
+      { code: "2", name: "2" },
+      { code: "3", name: "3" },
+      { code: "4", name: "4" },
+      { code: "5", name: "5" },
+      { code: "6", name: "6" },
+      { code: "7", name: "7" },
+      { code: "8", name: "8" },
+      { code: "9", name: "9" },
+      { code: "10", name: "10" },
+      { code: "J", name: "Valete" },
+      { code: "Q", name: "Dama" },
+      { code: "K", name: "Rei" }
+    ];
+
+    // FUNCIONALIDADE 1: Registrar log após requisição
+    async function registrarLog(metodo, resultado) {
+      try {
+        const url = `${API_LOG_BASE}/inserir/log/${MATRICULA}/Deck of Cards API/${encodeURIComponent(metodo)}/${encodeURIComponent(resultado)}`;
+        console.log('Registrando log em:', url);
+        const response = await fetch(url);
+        const data = await response.text();
+        console.log('Log registrado:', data);
+      } catch (error) {
+        console.error('Erro ao registrar log:', error);
+      }
+    }
+
+    function createDeck() {
+      fetch('https://deckofcardsapi.com/api/deck/new/shuffle/')
+        .then(response => response.json())
+        .then(data => {
+          currentDeckId = data.deck_id;
+          document.getElementById('deck-id').textContent = currentDeckId;
+          document.getElementById('remaining').textContent = data.remaining;
+          document.getElementById('cards').innerHTML = "";
+          
+          // Registrar log da operação
+          registrarLog('Criar novo baralho', `Deck ID: ${data.deck_id}, ${data.remaining} cartas`);
+        });
+    }
+
+    function shuffleDeck() {
+      if (!currentDeckId) {
+        alert('Crie um baralho antes de embaralhar!');
+        return;
+      }
+      fetch(`https://deckofcardsapi.com/api/deck/${currentDeckId}/shuffle/`)
+        .then(response => response.json())
+        .then(data => {
+          document.getElementById('remaining').textContent = data.remaining;
+          document.getElementById('cards').innerHTML = "";
+          
+          // Registrar log da operação
+          registrarLog('Embaralhar baralho', `${data.remaining} cartas restantes`);
+        });
+    }
+
+    function drawCards(count) {
+      if (!currentDeckId) {
+        alert('Crie um baralho antes de comprar cartas!');
+        return;
+      }
+      fetch(`https://deckofcardsapi.com/api/deck/${currentDeckId}/draw/?count=${count}`)
+        .then(response => response.json())
+        .then(data => {
+          document.getElementById('remaining').textContent = data.remaining;
+          let cardsHtml = data.cards.map(card => 
+            `<div>
+              <img src="${card.image}" alt="${card.code}" title="${card.value} de ${card.suit}">
+              <div>${card.value} de ${card.suit}</div>
+            </div>`
+          ).join('');
+          document.getElementById('cards').innerHTML = cardsHtml;
+          
+          // Registrar log da operação
+          const cartasInfo = data.cards.map(c => c.code).join(', ');
+          registrarLog('Comprar cartas', `${count} cartas: ${cartasInfo}`);
+        });
+    }
+
+    // FUNCIONALIDADE 2: Exibir lista de logs
+    async function carregarLogs() {
+      try {
+        const url = `${API_LOG_BASE}/logs/${MATRICULA}`;
+        const response = await fetch(url);
+        const logs = await response.json();
+        // Testando logs no console
+        console.log('Logs carregados:', logs);
+        
+        const container = document.getElementById('logs-container');
+        
+        if (!logs || logs.length === 0) {
+          container.innerHTML = '<p class="empty-logs">Nenhum log registrado ainda.</p>';
+          return;
+        }
+        
+        let html = '';
+        logs.forEach(log => {
+          html += `
+            <div class="log-item">
+              <strong>ID:</strong> ${log.idLog}<br>
+              <strong>API:</strong> ${log.api}<br>
+              <strong>Método:</strong> ${log.metodo}<br>
+              <strong>Resultado:</strong> ${log.resultado}<br>
+              <strong>Data:</strong> ${log.data ? new Date(log.data).toLocaleString('pt-BR') : 'N/A'}<br>
+              <button onclick="excluirLog(${log.id})">Excluir Log</button>
+            </div>
+          `;
+        });
+        
+        container.innerHTML = html;
+      } catch (error) {
+        console.error('Erro ao carregar logs:', error);
+        document.getElementById('logs-container').innerHTML = 
+          '<p class="empty-logs">Erro ao carregar logs. Tente novamente.</p>';
+      }
+    }
+
+    // FUNCIONALIDADE 3: Excluir log
+    async function excluirLog(idLog) {
+      if (!confirm('Tem certeza que deseja excluir este log?')) {
+        return;
+      }
+      
+      try {
+        const url = `${API_LOG_BASE}/excluir/log/${idLog}/aluno/${MATRICULA}`;
+        const response = await fetch(url);
+        const data = await response.text();
+        
+        alert(data);
+        
+        // Recarregar logs após exclusão
+        carregarLogs();
+      } catch (error) {
+        console.error('Erro ao excluir log:', error);
+        alert('Erro ao excluir log. Tente novamente.');
+      }
+    }
+
+    // Funções do Modal
+    function openLogsModal() {
+      document.getElementById('logsModal').style.display = 'block';
+      carregarLogs();
+    }
+
+    function closeLogsModal() {
+      document.getElementById('logsModal').style.display = 'none';
+    }
+
+    // Fechar modal ao clicar fora dele
+    window.onclick = function(event) {
+      const modal = document.getElementById('logsModal');
+      if (event.target === modal) {
+        closeLogsModal();
+      }
+    }
+
+    // Gera lista de todos os botões de cartas possíveis
+    function listAllCards() {
+      const container = document.getElementById('all-cards');
+      let html = "";
+      for (let suit of suits) {
+        for (let value of values) {
+          const code = value.code + suit.code;
+          const btnText = `${value.name} de ${suit.name} ${suit.symbol}`;
+          html += `<button onclick="showSingleCard('${code}')" title="${btnText}" style="min-width:88px">${btnText}</button>`;
+        }
+      }
+      container.innerHTML = html;
+    }
+
+    // Mostra imagem da carta escolhida pelo código
+    function showSingleCard(code) {
+      // Mostra a carta usando o endpoint da API, ex: https://deckofcardsapi.com/static/img/AS.png
+      let imgUrl = `https://deckofcardsapi.com/static/img/${code}.png`;
+      let cardInfo = getCardNameByCode(code);
+      document.getElementById('single-card').innerHTML =
+        `<h4>${cardInfo}</h4><img src="${imgUrl}" alt="${cardInfo}">`;
+      
+      // Registrar log da visualização de carta individual
+      registrarLog('Visualizar carta', cardInfo);
+    }
+
+    // Utilitário para converter de code para nome legível
+    function getCardNameByCode(code) {
+      const valueObj = values.find(v => code.startsWith(v.code));
+      const suitObj  = suits.find(s => code.endsWith(s.code));
+      if (valueObj && suitObj) {
+        return `${valueObj.name} de ${suitObj.name} ${suitObj.symbol}`;
+      }
+      return code;
+    }
+
+    // Inicializa
+    listAllCards();
+  </script>
+</body>
+</html>
